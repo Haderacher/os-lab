@@ -1,0 +1,1 @@
+输出中有些名字断了（比如 systemd-journal 变成了 systemd-journa）。这不是 bug，而是因为内核 task_struct 里的 comm 字段长度固定为 16 字节。pstree 命令之所以能显示全名，是因为它去读取了 /proc/[PID]/cmdline，而你的模块是直接读取的内核数据结构。

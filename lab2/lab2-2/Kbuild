@@ -1,0 +1,3 @@
+ccflags-y = -Wall -g
+
+obj-m += lab2-2.o
