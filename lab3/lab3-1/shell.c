@@ -140,10 +140,6 @@ int csh_launch(char **args)
         // Parent process
         do {
             wpid = waitpid(pid, &status, WUNTRACED);
-            if (wpid == -1) {
-                perror("csh");
-                break;
-            }
         } while (!WIFEXITED(status) && !WIFSIGNALED(status));
     }
 
@@ -179,7 +175,7 @@ int csh_execute(char **args)
 char *csh_read_line(void)
 {
     char *line = NULL;
-    size_t bufsize = 0;
+    ssize_t bufsize = 0;
     getline(&line, &bufsize, stdin);
     return line;
 }
