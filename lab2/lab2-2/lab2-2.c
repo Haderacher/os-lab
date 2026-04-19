@@ -10,10 +10,9 @@ MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Kernel Developer");
 MODULE_DESCRIPTION("A parameterized module to print a process tree");
 
-// 1. 设置默认值 (init/systemd)
+// default target PID is 1 (init process)
 static int target_pid = 1;
 
-// 2. 注册为模块参数，权限设为 0444 (只读，加载后可通过 sysfs 查看但不可改)
 module_param(target_pid, int, 0444);
 MODULE_PARM_DESC(target_pid, "Target PID to print its children tree (default: 1)");
 
@@ -30,10 +29,6 @@ static void print_process_tree(struct task_struct *task, int depth) {
     // 打印当前节点
     printk(KERN_INFO "%s%s (PID: %d)\n", indent, task->comm, task->pid);
 
-    // 核心逻辑：遍历当前进程的所有子进程
-    // &task->children 是链表头，sibling 是子进程挂载到这个链表上的节点
-    // 宏会遍历 task->children 链表中的所有项，针对每个项，通过 sibling 偏移找
-    // 到对应的 task_struct 结构体，并将其地址赋给 child 变量，然后执行循环体的代码。
     list_for_each_entry(child, &task->children, sibling) {
         print_process_tree(child, depth + 1);
     }
@@ -45,7 +40,7 @@ static int __init pstree_init(void) {
 
     printk(KERN_INFO "--- 进程树追踪模块已加载 (目标 PID: %d) ---\n", target_pid);
 
-    // 开启 RCU 读锁：在遍历时防止其他 CPU 突然销毁这些进程
+    // to prevent "use after free" issues, we need to hold an RCU read lock while traversing the process tree
     rcu_read_lock();
     
     // 根据 PID 获取对应的 task_struct
@@ -60,7 +55,6 @@ static int __init pstree_init(void) {
     printk(KERN_INFO "成功找到根节点，开始向下追踪子进程树...\n");
     print_process_tree(task, 0);
 
-    // 释放 RCU 读锁
     rcu_read_unlock();
 
     return 0;
