@@ -67,6 +67,7 @@ int main(int argc, char **argv) {
         int flags = fcntl(pipefd[1], F_GETFL);
         // set the write end of the pipe to non-blocking mode to avoid blocking when the pipe is full
         // F_SETFL = FILE SET FLAGS, O_NONBLOCK = NON BLOCKING
+        // because we need to test the maximum size of the pipe, so we need to set unblocking mode to avoid blocking when the pipe is full
         fcntl(pipefd[1], F_SETFL, flags | O_NONBLOCK);
         // write to the pipe until it is full, and count the number of writes
         while (!flag) {
@@ -82,10 +83,12 @@ int main(int argc, char **argv) {
         exit(0);
     }
 
+    // ################################################
     // child process 2: 1. wait `write_mutex`
     //                  2. write to the pipe
     //                  3. post `write_mutex`
     //                  3. post `read_mutex1`
+    // ################################################
     CHECK((pid = fork()) >= 0);
     if (pid == 0) {
         sem_wait(write_mutex);
@@ -97,10 +100,12 @@ int main(int argc, char **argv) {
         exit(0);
     }
 
+    // ################################################
     // child process 3: 1. wait `write_mutex`
     //                  2. write to the pipe
     //                  3. post `write_mutex`
     //                  3. post `read_mutex2`
+    // ################################################
     CHECK((pid = fork()) >= 0);
     if (pid == 0) {
         sem_wait(write_mutex);
@@ -112,7 +117,9 @@ int main(int argc, char **argv) {
         exit(0);
     }
 
+    // ################################################
     // parent process:
+    // ################################################
     // wait until child process 1 end
     wait(0);
     // close the write end of the pipe
@@ -129,8 +136,8 @@ int main(int argc, char **argv) {
             printf("%dB read\n", n);
         }
     }
-    sem_post(write_mutex);
 
+    sem_post(write_mutex);
     sem_wait(read_mutex1);
     sem_wait(read_mutex2);
     n = read(pipefd[0], str, BUF_MAX_SIZE);

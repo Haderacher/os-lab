@@ -5,7 +5,7 @@
 #include <linux/sched/signal.h>  // 包含 for_each_process 宏的定义 (现代内核必需)
 
 MODULE_LICENSE("GPL");
-MODULE_AUTHOR("Your Name");
+MODULE_AUTHOR("Haderacher");
 MODULE_DESCRIPTION("A parameterless module to list all kernel threads");
 
 static int __init list_kthreads_init(void) {
