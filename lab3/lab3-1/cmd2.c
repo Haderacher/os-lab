@@ -8,10 +8,5 @@ int main(int argc, char *argv[]) {
         printf("argv[%d]: %s\n", i, argv[i]);
     }
     
-    if (argc > 1) {
-        printf("验证成功：参数已正确拆分并传递。\n");
-    } else {
-        printf("提示：尝试在启动时添加参数，例如: ./args_test hello world\n");
-    }
     return 0;
 }

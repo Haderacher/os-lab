@@ -1,8 +1,8 @@
 #include "linux/rcupdate.h"
 #include <linux/init.h>
 #include <linux/module.h>
-#include <linux/sched.h>         // 包含 task_struct 的定义
-#include <linux/sched/signal.h>  // 包含 for_each_process 宏的定义 (现代内核必需)
+#include <linux/sched.h>
+#include <linux/sched/signal.h>
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Haderacher");

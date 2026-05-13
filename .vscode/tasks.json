@@ -1,0 +1,27 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "type": "cppbuild",
+            "label": "C编译任务",
+            "command": "/usr/bin/gcc",
+            "args": [
+                "-fdiagnostics-color=always",
+                "-g", // 必须加上 -g 才能生成调试信息
+                "${workspaceFolder}/lab5/filesystem.c",
+                "-o",
+                "${workspaceFolder}/lab5/filesystem" // 输出的可执行文件路径
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}/lab5"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        }
+    ]
+}

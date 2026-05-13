@@ -168,6 +168,7 @@ void my_format() {
     root_idx->block_addr[0] = 6;
 
     // 5. 初始化根目录的【数据块】内容 (Block 6)
+    // root_data_ptr: 指向Block6第一个fcb槽位的指针
     fcb* root_data_ptr = (fcb*)(myvhard + 6 * BLOCKSIZE);
 
     // 先清空该数据块内所有的 FCB 槽位
@@ -194,7 +195,7 @@ void my_format() {
     root_data_ptr[1].free = 1;
 
     printf("格式化完成！\n");
-    printf("布局：[0:引导块] [1-4:位图] [5:根索引块] [6:根数据块] [7-999:空闲数据区]\n");
+    printf("布局：[0:引导块] [1-4:位图] [5:根索引块] [6:根目录的数据块] [7-999:空闲数据区]\n");
 }
 
 void startsys() {
@@ -237,7 +238,7 @@ void startsys() {
     // 就像 Windows 启动后默认进入 C:\，我们也要让系统默认在 root 目录下。
     // (fcb *) 叫作强制类型转换。意思是把 myvhard 加上 5个块的大小 那个位置的内存，
     // 当作 FCB(文件控制块) 结构体来看待。
-    fcb* root_fcb = (fcb*)(myvhard + 5 * BLOCKSIZE);
+    fcb* root_fcb = (fcb*)(myvhard + 6 * BLOCKSIZE);
 
     // strcpy: 字符串复制函数。把 "root" 这个名字塞进去。
     strcpy(openfilelist[0].filename, "root");
@@ -445,14 +446,20 @@ void my_cd(char* dirname) {
     printf("错误：系统找不到指定的目录。\n");
 }
 
+/// 创建一个文件
+/// 参数 filename: 想要创建的文件名
+/// 这个函数尝试在当前目录的数据区添加一个待创建文件的fcb,并申请一个新的索引块，同时更新fat表，并没有真正创建文件数据块
 int my_create(char* filename) {
-    // 1. 获取当前目录(文件夹)的索引块
+    // 1. 获取当前目录的索引块
+    // `pidx`： 指向当前目录索引块的指针
     int parent_idx_block = openfilelist[curdir].first;
     index_block* pidx = (index_block*)(myvhard + parent_idx_block * BLOCKSIZE);
 
-    // 2. 定位当前目录的数据区(存储FCB的地方)，索引分配中目录的数据通常在索引项0
+    // 2. 获取当前目录数据区中第一个fcb的指针
+    // `dir_ptr`： 指向当前目录数据块中第一个FCB槽位的指针，通过数组访问方式来操作目录项
     fcb* dir_ptr = (fcb*)(myvhard + pidx->block_addr[0] * BLOCKSIZE);
 
+    // `free_fcb_index`： 用来记录在目录数据块中找到的第一个空闲FCB槽位的编号
     int free_fcb_index = -1;
     // 3. 检查重名并寻找空闲FCB槽位
     for (int i = 0; i < BLOCKSIZE / sizeof(fcb); i++) {
@@ -470,7 +477,7 @@ int my_create(char* filename) {
         return -1;
     }
 
-    // 4. 【索引分配核心】申请一个物理块作为新文件的“索引块”
+    // 4. 申请一个物理块作为新文件的“索引块”
     unsigned short new_idx_block = get_free_block();
     if (new_idx_block == END) {
         printf("错误：磁盘空间不足，无法创建索引块！\n");
@@ -505,8 +512,12 @@ int my_create(char* filename) {
     return 1;
 }
 
+/// 打开一个文件
+/// 参数 filename: 想要打开的文件名
+/// 这个函数将需要打开文件的fcb,复制到用户打开文件表中，返回fd
 int my_open(char* filename) {
     // 1. 获取当前目录的索引块号
+    // `idx`： 指向当前目录索引块的指针
     int dir_idx_block = openfilelist[curdir].first;
     index_block* idx = (index_block*)(myvhard + dir_idx_block * BLOCKSIZE);
 
@@ -549,6 +560,8 @@ int my_open(char* filename) {
     return -1;
 }
 
+/// 关闭一个文件
+/// 参数 fd: 想要关闭的文件描述符
 void my_close(int fd) {
     // 1. 安全检查
     if (fd < 0 || fd >= MAXOPENFILE || openfilelist[fd].topenfile == 0) {
@@ -584,7 +597,7 @@ int my_write(int fd) {
 
     printf("请输入要写入的内容 (以 'END' 独占一行作为结束标志):\n");
 
-    // 2. 准备一个临时的大篮子（缓冲区），用来装用户输入的所有话
+    // 2. 准备一个临时缓冲区来存用户输入的内容
     char buffer[4096] = "";
     char line[1024];        // 用来装每一行输入的临时小篮子
 
@@ -609,7 +622,7 @@ int my_write(int fd) {
     return do_write(fd, buffer, len, 1);
 }
 
-// 实际写操作，支持跨越多个盘块 (核心难点)
+// 实际写操作，支持跨越多个盘块
 int do_write(int fd, char* text, int len, char wstyle) {
     fat* fat1 = (fat*)(myvhard + BLOCKSIZE);
     fat* fat2 = (fat*)(myvhard + 3 * BLOCKSIZE);
@@ -790,12 +803,15 @@ void my_rmdir(char* dirname) {
     printf("目录 %s 已删除。\n", dirname);
 }
 
+// 删除一个文件
+// bug: 需要先关闭文件才能删除
 void my_rm(char* filename) {
     // 1. 定位当前目录的数据区
     int parent_idx_block = openfilelist[curdir].first;
     index_block* pidx = (index_block*)(myvhard + parent_idx_block * BLOCKSIZE);
     fcb* dir_ptr = (fcb*)(myvhard + pidx->block_addr[0] * BLOCKSIZE);
 
+    // `target_index`： 用来记录在目录数据块中找到的目标文件的FCB槽位编号
     int target_index = -1;
     for (int i = 0; i < BLOCKSIZE / sizeof(fcb); i++) {
         if (dir_ptr[i].free == 1 && strcmp(dir_ptr[i].filename, filename) == 0 && dir_ptr[i].attribute == 1) {
@@ -808,8 +824,6 @@ void my_rm(char* filename) {
         printf("错误：文件 %s 不存在！\n", filename);
         return;
     }
-
-    // 检查文件是否打开 (略，参考原代码逻辑)
 
     // 2. 获取索引块地址
     unsigned short idx_addr = dir_ptr[target_index].first;
